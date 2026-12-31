@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Low Bloom</title>
-<meta name="claude:search" content="Low Bloom is a calm night-time sound app: tap the dark screen to plant soft generative notes that bloom and fade, over layers of live synthesised rain, stream, fire, ocean, wind and noise. Mix the layers, pick a scene, add your own recordings, and set a sleep timer. Similar to an ambient sleep-sounds mixer or a generative music toy.">
+<meta name="claude:search" content="Low Bloom is a calm night-time sound app: tap the dark screen to plant soft generative notes that bloom and fade, over layers of live synthesised rain, stream, fire, ocean, wind and noise. Choose how the notes move with a mood (Original, Sleep, Focus, Unwind or Dream), mix the layers, pick a scene, add your own recordings, and set a sleep timer. Similar to an ambient sleep-sounds mixer or a generative music toy.">
 <meta name="theme-color" content="#0b0a14">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -62,6 +62,8 @@ button{font:inherit;color:var(--ink);cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #panelWrap{position:fixed;z-index:6;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 66px);display:flex;justify-content:center;pointer-events:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 #panel{pointer-events:auto;width:100%;max-width:440px;background:var(--panel);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 220px);overflow-y:auto}
+#tuning{display:flex;flex-direction:column;gap:10px;min-width:0}
+#tuning[hidden]{display:none}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}
 .lab,label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
 output{color:var(--amber);font-variant-numeric:tabular-nums;font-size:12px}
@@ -125,6 +127,17 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 
 <div id="panelWrap">
   <section id="panel" hidden aria-label="Settings">
+    <div class="row"><span class="lab">Mood</span></div>
+    <div class="seg three" id="moodSeg" role="group" aria-label="Mood" aria-describedby="moodCap">
+      <button type="button" data-mood="original" aria-pressed="true">Original</button>
+      <button type="button" data-mood="sleep" aria-pressed="false">Sleep</button>
+      <button type="button" data-mood="focus" aria-pressed="false">Focus</button>
+      <button type="button" data-mood="unwind" aria-pressed="false">Unwind</button>
+      <button type="button" data-mood="dream" aria-pressed="false">Dream</button>
+    </div>
+    <p class="cap" id="moodCap" aria-live="polite"></p>
+
+    <div id="tuning">
     <div class="row"><label for="ceil">Top note</label><output id="ceilOut"></output></div>
     <input id="ceil" type="range" min="52" max="84" step="1" value="57">
     <p class="cap">Nothing sounds above this. Lower is warmer and darker. The hard limit is C6, and the highest notes play softer and quieter so they never get piercing.</p>
@@ -135,6 +148,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
       <button type="button" data-k="minpent" aria-pressed="false">Minor pentatonic</button>
       <button type="button" data-k="dorian" aria-pressed="false">Dorian</button>
       <button type="button" data-k="lydian" aria-pressed="false">Lydian</button>
+    </div>
     </div>
 
     <div class="row"><span class="lab">Voice</span></div>
@@ -186,7 +200,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   <h2>Low Bloom</h2>
   <p>A slow, quiet note garden for falling asleep. Tap to plant notes. They loop, drift and fade. The pitch is capped low and soft. Layer rain, water, wind and noise under them in Sounds.</p>
   <button class="go" id="begin" type="button">Begin</button>
-  <p>Set a sleep timer under Settings. If you hear nothing, turn off silent mode and raise your volume.</p>
+  <p>Pick a mood or set a sleep timer under Settings. If you hear nothing, turn off silent mode and raise your volume.</p>
 </div>
 
 <div class="overlay" id="end" hidden>
@@ -220,7 +234,23 @@ let scaleKey = 'pent', ceiling = 57, level = 0.6, drift = true;
 let notes = [];
 const hz = m => 440 * Math.pow(2,(m-69)/12);
 const midiName = m => NAMES[((m%12)+12)%12] + (Math.floor(m/12)-1);
+/* Moods change only how the notes that play by themselves are chosen. "original" is the app as it always was, using the
+   Scale and Top note settings. The others bring their own scale and range (MIDI lo..hi). */
+const MOODS = {
+  original:{cap:'The notes as they have always been: blooms that repeat at their own pace and fade.'},
+  sleep:{scale:'minpent', lo:50, hi:62, cap:'One soft note every 5 seconds, in small steps. The notes fade to nothing over 45 minutes. Tap Sleep again to start over.'},
+  focus:{scale:'pent', lo:50, hi:62, cap:'A quiet four-note pattern. One note changes about once a minute.'},
+  unwind:{scale:'pent', lo:45, hi:62, cap:'A higher note, then a lower one, like breathing in and out. It slows from 8 to 10 seconds a breath over 10 minutes.'},
+  dream:{scale:'lydian', lo:50, hi:69, cap:'Five notes, each returning in its own time, with long gaps and wide leaps.'}
+};
+let mood = 'original';
 function buildNotes(){
+  const M = MOODS[mood];
+  if(M.scale){
+    notes = [];
+    for(let m=M.lo; m<=M.hi; m++) if(SCALES[M.scale].iv.indexOf((((m-ROOT_PC)%12)+12)%12) !== -1) notes.push(m);
+    return;
+  }
   notes = [];
   const iv = SCALES[scaleKey].iv, top = Math.min(ceiling, HARD_CEIL);
   for(let m=FLOOR; m<=top; m++){
@@ -370,7 +400,8 @@ const VOICES = {
   pad:{atk:2.6, hold:1.2, tail:2.6, gain:0.8, lp:[1.2,3.2,0.7,2.5], parts:[['sawtooth',1,0.22,-7],['sawtooth',1,0.22,7],['sine',0.5,0.3,0],['sine',1,0.25,0]]},
   bell:{atk:0.006, hold:0.02, tail:2.2, gain:0.9, parts:[['sine',1,0.5,0],['sine',2.76,0.16,0,0.9],['sine',5.4,0.06,0,0.35],['sine',0.5,0.12,0]]}
 };
-function playNote(midi, vel, pan, when){
+function playNote(midi, vel, pan, when, dark){   // dark 0..1 softens the overtones (Sleep, as it fades)
+  const dk = 1 - 0.8*(dark||0);
   const f = hz(midi);
   const comp2 = f < 220 ? Math.min(1.8, Math.pow(220/f, 0.35)) : 1;   // low notes need a little help to be heard
   const env = ctx.createGain();
@@ -388,8 +419,8 @@ function playNote(midi, vel, pan, when){
   let into = env;
   if(V.lp){
     const lp = kr(ctx.createBiquadFilter()); lp.type = 'lowpass'; lp.Q.value = V.lp[2];
-    lp.frequency.setValueAtTime(Math.min(f*V.lp[0], 9000), when);
-    lp.frequency.setTargetAtTime(Math.min(f*V.lp[1], 9000), when+atk*0.5, V.lp[3]);
+    lp.frequency.setValueAtTime(Math.min(f*V.lp[0]*(0.5+0.5*dk), 9000), when);
+    lp.frequency.setTargetAtTime(Math.min(f*V.lp[1]*(0.5+0.5*dk), 9000), when+atk*0.5, V.lp[3]);
     lp.connect(env); into = lp;
   }
   if(hi < 1){ const sf = kr(ctx.createBiquadFilter()); sf.type = 'lowpass'; sf.Q.value = 0.5; sf.frequency.value = Math.min(f*2, 9000); sf.connect(into); into = sf; }
@@ -397,8 +428,8 @@ function playNote(midi, vel, pan, when){
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = p[0]; o.frequency.value = f*p[1]; o.detune.value = p[3] === 'r' ? rand(-5,5) : p[3];
     if(p[4]){   // this partial dies away faster than the note, as in a struck bell
-      g.gain.setValueAtTime(p[2] * (p[1] > 1 ? hi*hi : 1), when); g.gain.setTargetAtTime(0, when+0.01, p[4]);
-    } else g.gain.value = p[2] * (p[1] > 1 ? hi*hi : 1);
+      g.gain.setValueAtTime(p[2] * (p[1] > 1 ? hi*hi*dk : 1), when); g.gain.setTargetAtTime(0, when+0.01, p[4]);
+    } else g.gain.value = p[2] * (p[1] > 1 ? hi*hi*dk : 1);
     o.connect(g); g.connect(into); o.start(when); o.stop(end);
     return o;
   });
@@ -1413,11 +1444,12 @@ function ownRowExtras(d, row){
 
 /* ---------- saved mix ---------- */
 const STORE = 'lowbloom.sounds.v1';
-function saveMix(){ try{ localStorage.setItem(STORE, JSON.stringify({voice, notes:notesLevel, mix:ownLoaded ? mix : Object.assign({}, savedOwnMix, mix)})); }catch(e){} }
+function saveMix(){ try{ localStorage.setItem(STORE, JSON.stringify({voice, mood, notes:notesLevel, mix:ownLoaded ? mix : Object.assign({}, savedOwnMix, mix)})); }catch(e){} }
 function loadMix(){
   try{
     const s = JSON.parse(localStorage.getItem(STORE)||'null'); if(!s) return;
     if(s.voice && VOICES[s.voice]) voice = s.voice;
+    if(typeof s.mood === 'string' && Object.prototype.hasOwnProperty.call(MOODS, s.mood)) mood = s.mood;
     if(typeof s.notes === 'number') notesLevel = clamp(s.notes,0,1);
     if(s.mix) for(const id in s.mix){ if(mix[id]) Object.assign(mix[id], s.mix[id]); else if(/^own-/.test(id)) savedOwnMix[id] = s.mix[id]; }
   }catch(e){}
@@ -1458,6 +1490,108 @@ function fire(b,t){
   b.ty = rungY(rung); b.hue = hueFor(rung); b.lastT = t;
   events.push({t, b, v:vel});
 }
+
+/* ---------- moods ---------- */
+let MS = null;   // the running mood: {t0, next, ...}; null for Original
+const SLEEP_FADE = 45*60;
+/* Weighted dice for the next note: small steps are likely, big ones rare, and moving away from home gets less likely.
+   Never the same note twice in a row. */
+function stepFrom(r, home, pull, down, w){
+  const c = []; let sum = 0;
+  for(let d=1; d<=w.length; d++) for(let s=-1; s<=1; s+=2){
+    const q = r + s*d; if(q < 0 || q >= notes.length) continue;
+    const k = w[d-1]*Math.exp(-pull*(Math.abs(q-home) - Math.abs(r-home)))*(s < 0 ? down : 1);
+    c.push([q,k]); sum += k;
+  }
+  let u = Math.random()*sum;
+  for(const x of c){ u -= x[1]; if(u <= 0) return x[0]; }
+  return c[c.length-1][0];
+}
+function moodNote(rung, vel, pan, t, dark){
+  playNote(notes[rung], vel, pan, t, dark);
+  events.push({t, v:vel, b:{x:W*(0.5 + pan*0.6), y:rungY(rung), hue:hueFor(rung), pulseT:-99}});
+}
+const FOCUS_OK = p => p.every((r,i) => { const d = Math.abs(r - p[(i+1)%p.length]); return d === 1 || d === 2; });   // neighbours differ, by at most two steps
+function focusChange(p){   // move one note of the pattern by one step
+  for(let n=0; n<200; n++){
+    const q = p.slice(), i = Math.floor(Math.random()*q.length);
+    q[i] += Math.random()<0.5 ? -1 : 1;
+    if(q[i] >= 0 && q[i] < notes.length && FOCUS_OK(q)) return q;
+  }
+  return p;
+}
+function dreamPick(loops, me){   // a new note well away from the last one, never a semitone against another loop
+  const free = notes.map((m,i) => i).filter(i => loops.every(l => {
+    if(l.r == null) return true;
+    if(l === me) return Math.abs(i - l.r) >= 3;
+    const d = Math.abs(notes[i]-notes[l.r]) % 12;
+    return i !== l.r && d !== 1 && d !== 11;
+  }));
+  return free.length ? free[Math.floor(Math.random()*free.length)] : (me.r == null ? 0 : me.r);
+}
+function startMood(delay){
+  MS = null;
+  if(!ctx || mood === 'original') return;
+  const t = ctx.currentTime + (delay == null ? 0.5 : delay);
+  MS = {t0:t, next:t, n:0};
+  if(mood === 'sleep') MS.r = 1 + Math.floor(Math.random()*3);
+  if(mood === 'unwind') MS.r = 2;
+  if(mood === 'focus'){ MS.p = [2,1,3,1]; for(let i=0;i<12;i++) MS.p = focusChange(MS.p); }
+  if(mood === 'dream'){
+    /* Loop lengths with no common factor, so the five only line up again after 199 days. */
+    MS.loops = [17,23,29,37,41].map(len => ({len, r:null, n:0, next:0}));
+    MS.loops.forEach((l,i) => { l.r = dreamPick(MS.loops, l); l.next = t + i*3.3; l.max = Math.floor(rand(3,7)); });
+  }
+}
+function moodTick(now){
+  if(!MS) return;
+  const until = now + 2.5;
+  if(mood === 'dream'){
+    for(const l of MS.loops) while(l.next < until){
+      if(l.next < now){ l.next += l.len; continue; }   // the page was asleep: skip, never bunch up
+      if(l.n >= l.max){ l.r = dreamPick(MS.loops, l); l.n = 0; l.max = Math.floor(rand(3,7)); }
+      moodNote(l.r, rand(0.55,0.7), ((l.len*7)%10)/10 - 0.45, l.next);
+      l.n++; l.next += l.len;
+    }
+    return;
+  }
+  if(MS.next < now) MS.next = now + 0.05;
+  while(MS.next < until){
+    const t = MS.next, i = MS.n++;
+    if(mood === 'sleep'){
+      const p = (t - MS.t0)/SLEEP_FADE; if(p >= 1){ MS = null; return; }
+      if(i) MS.r = stepFrom(MS.r, 1, 0.3, 1.2, [1,0.35,0.08]);
+      moodNote(MS.r, 0.7*Math.pow(1-p, 1.5), i%2 ? 0.3 : -0.3, t, p);
+      MS.next += 5;
+    } else if(mood === 'focus'){
+      if(i && i%20 === 0) MS.p = focusChange(MS.p);
+      moodNote(MS.p[i%4], 0.5, [-0.2,0.1,0.2,-0.1][i%4], t);
+      MS.next += 3;
+    } else {   // unwind: in (higher), out (lower); the out-breath is the longer part
+      const breath = 8 + 2*clamp((t - MS.t0)/600, 0, 1);
+      if(i%2 === 0){
+        const last = i ? MS.r : -1;
+        if(i) MS.r = Math.min(stepFrom(MS.r, 2, 0.4, 1, [1,0.3]), notes.length-3);
+        MS.up = MS.r + (Math.random()<0.6 ? 1 : 2);
+        if(MS.up === last) MS.up = MS.r + (last === MS.r+1 ? 2 : 1);   // never breathe in on the note just breathed out
+        moodNote(MS.up, 0.7, -0.15, t); MS.next += breath*0.4;
+      } else { moodNote(MS.r, 0.6, 0.15, t); MS.next += breath*0.6; }
+    }
+  }
+}
+function syncMood(){
+  Array.prototype.forEach.call($('moodSeg').children, x => x.setAttribute('aria-pressed', String(x.dataset.mood===mood)));
+  $('moodCap').textContent = MOODS[mood].cap;
+  $('tuning').hidden = mood !== 'original';
+}
+function setMood(k){
+  if(k === 'original' && mood === k) return;   // tapping it again leaves the blooms alone
+  mood = k; blooms = []; syncMood(); rebuild(); saveMix();
+  if(!ctx) return;
+  nextDrift = ctx.currentTime + 1;
+  if(running && drift) startMood(); else MS = null;
+}
+
 function schedulerTick(){
   if(!ctx || !running) return;
   const now = ctx.currentTime;
@@ -1465,7 +1599,8 @@ function schedulerTick(){
     while(b.next < now+2.5 && b.count < b.max){ fire(b,Math.max(b.next,now)); b.count++; b.next += b.interval; }
   }
   blooms = blooms.filter(b => b.count < b.max || now < b.lastT + 9);
-  if(drift && now >= nextDrift && blooms.length < 6 && fade > 0.5){
+  if(mood !== 'original'){ if(drift) moodTick(now); }
+  else if(drift && now >= nextDrift && blooms.length < 6 && fade > 0.5){
     const rung = Math.floor(Math.pow(Math.random(),1.4)*notes.length);
     spawnBloom(rand(W*0.12,W*0.92), rung, rand(0.6,0.85));
     nextDrift = now + rand(9,16);
@@ -1743,7 +1878,8 @@ $('begin').addEventListener('click', async () => {
   loadNoise().then(applyMix);
   $('intro').hidden = true;
   nextDrift = ctx.currentTime + 10;
-  setTimeout(() => spawnBloom(W*0.55, Math.round((notes.length-1)*0.45), 0.9), 500);
+  if(mood !== 'original'){ if(drift) startMood(); }
+  else setTimeout(() => spawnBloom(W*0.55, Math.round((notes.length-1)*0.45), 0.9), 500);
 });
 $('again').addEventListener('click', async () => {
   resetSleepGain();
@@ -1752,7 +1888,8 @@ $('again').addEventListener('click', async () => {
   running = true; fade = 1; setMaster();
   $('end').hidden = true;
   nextDrift = ctx.currentTime + 10;
-  setTimeout(() => spawnBloom(W*0.5, Math.round((notes.length-1)*0.4), 0.9), 400);
+  if(mood !== 'original'){ if(drift) startMood(); }
+  else setTimeout(() => spawnBloom(W*0.5, Math.round((notes.length-1)*0.4), 0.9), 400);
 });
 function showPanel(which){   // only one panel open at a time; null closes both
   [['panel','btnSettings'],['sounds','btnSounds']].forEach(pb => {
@@ -1776,7 +1913,10 @@ veil.addEventListener('click', () => veil.classList.remove('on'));
 veil.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' ') veil.classList.remove('on'); });
 $('ceil').addEventListener('input', e => { ceiling = +e.target.value; rebuild(); });
 $('lvl').addEventListener('input', e => { level = +e.target.value; setMaster(); });
-$('driftChk').addEventListener('change', e => { drift = e.target.checked; });
+$('driftChk').addEventListener('change', e => { drift = e.target.checked; if(running && drift) startMood(); else MS = null; });
+$('moodSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(b) setMood(b.dataset.mood);
+});
 $('scaleSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return;
   scaleKey = b.dataset.k;
@@ -1789,7 +1929,7 @@ $('sleepSeg').addEventListener('click', e => {
 });
 window.addEventListener('resize', layout);
 
-loadMix(); buildLayersUI(); loadOwn(); syncVoice(); $('notesLvl').value = notesLevel; setNotes();
+loadMix(); buildLayersUI(); loadOwn(); syncVoice(); syncMood(); $('notesLvl').value = notesLevel; setNotes();
 buildNotes(); layout(); requestAnimationFrame(frame);
 })();
 </script>
