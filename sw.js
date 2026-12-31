@@ -1,7 +1,7 @@
 /* Caches everything on first load so the app opens and plays offline, including in airplane mode.
    The page itself is fetched fresh whenever there is a connection, so updates reach installed copies;
    the cached copy is used only when offline. Bump CACHE whenever any file changes. */
-const CACHE = 'low-bloom-v3-0';
+const CACHE = 'low-bloom-v3-1';
 const FILES = [
   './', './index.html', './manifest.json',
   './fonts/fraunces-latin-300-italic.woff2', './fonts/ibm-plex-mono-latin-400-normal.woff2',

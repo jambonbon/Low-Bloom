@@ -125,3 +125,12 @@ recorded is in the app).
   now run in the audio engine, so they no longer depend on the page's timer.
 - Deep: same in both ears, and the inaudible part below 32 Hz is removed, which only strained a big speaker.
 - Unchanged: note voices, reverbs, limiter, Pink noise, Air and Your sounds.
+
+Version 3.1: moods. Settings has a Mood choice for the notes that play by themselves. Original is the default and works
+exactly as before. Voice, nature sounds and tapping to plant notes work in every mood.
+- Sleep: one note every 5 seconds, D minor pentatonic, D3 to D4, small weighted steps, never the same note twice in a row.
+  The notes get quieter and darker and stop after 45 minutes. Nature sounds carry on unless the sleep timer is set.
+- Focus: a four-note pattern, one note every 3 seconds. One of the four moves by one step each minute.
+- Unwind: a higher note then a lower one, like a breath. 8 seconds a breath, easing to 10 over 10 minutes.
+- Dream: five notes in Lydian, returning every 17, 23, 29, 37 and 41 seconds, each moving somewhere new after a few returns.
+- In every mood but Original, the mood picks the scale and range, so Scale and Top note are hidden.
